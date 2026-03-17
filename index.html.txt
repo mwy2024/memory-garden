@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Garden</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;500&display=swap');
+
+        :root {
+            --bg-color: #000000;
+            --accent-green: #10b981;
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --input-focus: rgba(16, 185, 129, 0.15);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: #ffffff;
+            font-family: 'Noto Serif SC', serif;
+            margin: 0;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            touch-action: manipulation;
+        }
+
+        /* 隐藏滚动条 */
+        ::-webkit-scrollbar { display: none; }
+
+        nav span {
+            letter-spacing: 0.25em;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: rgba(255, 255, 255, 0.3);
+            position: relative;
+            padding-bottom: 4px;
+        }
+        nav span.active { color: #ffffff; }
+        nav span.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: var(--accent-green);
+        }
+
+        .gemini-pill {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 6px 20px;
+            border-radius: 40px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--accent-green);
+            animation: breathe 3s infinite ease-in-out;
+        }
+
+        @keyframes breathe {
+            0%, 100% { opacity: 0.4; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.1); }
+        }
+
+        #thinking-indicator {
+            margin-bottom: 5px;
+            font-size: 10px;
+            letter-spacing: 0.4em;
+            color: var(--accent-green);
+            opacity: 0;
+            display: none;
+            animation: thinking-blink 1.5s infinite;
+        }
+
+        @keyframes thinking-blink {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        .visual-stage {
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: calc(100vh - 300px);
+            min-height: 350px;
+        }
+
+        .particle-blob {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            border-radius: 50%;
+            background: #0a0a0a;
+            border: 1px dashed rgba(255, 255, 255, 0.15);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 5;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .particle-blob:hover {
+            border-color: var(--accent-green);
+            background: #0f0f0f;
+        }
+
+        .particle-blob.has-image {
+            border: none;
+            border-radius: 38% 62% 63% 37% / 41% 44% 56% 59%;
+            animation: morphing 10s infinite alternate ease-in-out;
+        }
+
+        @keyframes morphing {
+            0% { border-radius: 38% 62% 63% 37% / 41% 44% 56% 59%; }
+            100% { border-radius: 62% 38% 37% 63% / 59% 56% 44% 41%; }
+        }
+
+        .particle-blob img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+            pointer-events: none;
+        }
+
+        #upload-prompt {
+            pointer-events: none;
+            user-select: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .chat-area {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 460px; 
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            z-index: 10;
+            pointer-events: none; 
+        }
+
+        .ai-bubble {
+            width: 100%;
+            background: rgba(10, 10, 10, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 28px;
+            padding: 24px 30px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+            text-align: center;
+            pointer-events: auto; 
+            max-height: 200px; 
+            overflow-y: auto; 
+        }
+
+        .ai-bubble.visible { opacity: 1; transform: translateY(0); }
+
+        .ai-bubble p {
+            font-size: 1.05rem;
+            line-height: 1.6;
+            font-weight: 300;
+            color: #ffffff;
+            margin: 0;
+        }
+
+        .user-bubble {
+            width: fit-content;
+            max-width: 85%;
+            background: rgba(255, 255, 255, 0.15); 
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 8px 18px;
+            opacity: 0;
+            transition: all 0.4s ease;
+        }
+        .user-bubble.visible { opacity: 1; }
+
+        .control-panel {
+            width: 100%;
+            max-width: 500px; 
+            padding: 0 24px;
+            position: fixed;
+            bottom: 40px;
+            z-index: 30;
+        }
+        
+        .input-group {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 20px;
+            padding: 8px 18px; 
+            display: flex;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+        
+        .input-group:focus-within {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: var(--accent-green);
+        }
+
+        .input-group input {
+            background: transparent;
+            border: none;
+            outline: none;
+            color: white;
+            flex: 1;
+            padding: 10px 0;
+            font-size: 1rem;
+        }
+
+        .text-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 8px 18px;
+            border-radius: 20px;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 10px;
+            letter-spacing: 0.15em;
+            transition: all 0.2s ease;
+        }
+        .text-btn:active { transform: scale(0.95); }
+        .text-btn.active-state { color: #fff; background: rgba(255, 255, 255, 0.1); }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen pt-8">
+
+    <nav class="flex gap-12 mb-8">
+        <span id="nav-garden" class="active" onclick="showView('garden')">GARDEN</span>
+        <span id="nav-memory" onclick="showView('memory')">MEMORY</span>
+    </nav>
+
+    <div class="gemini-pill mb-4">
+        <div class="status-dot"></div>
+        <span class="text-[9px] tracking-[0.4em] font-light uppercase opacity-60">Neural Link Active</span>
+    </div>
+
+    <main id="view-garden" class="flex flex-col items-center w-full px-6">
+        <div id="thinking-indicator">SYNCING...</div>
+
+        <div class="visual-stage" id="main-stage">
+            <div class="particle-blob" id="image-portal" onclick="triggerUpload()">
+                <div id="upload-prompt" class="text-[10px] tracking-[0.3em] text-white/20 uppercase text-center font-light px-8">Tap to share vision</div>
+                <img id="main-img" src="" alt="View">
+            </div>
+
+            <div class="chat-area">
+                <div id="ai-bubble" class="ai-bubble">
+                    <p id="ai-text">欢迎回来。今天有什么想让我看的吗？</p>
+                </div>
+                <div id="user-bubble" class="user-bubble">
+                    <p id="user-stt-display" class="text-xs text-white/80 m-0"></p>
+                </div>
+            </div>
+        </div>
+
+        <input type="file" id="image-upload" class="hidden" accept="image/*">
+
+        <div class="control-panel">
+            <div class="input-group mb-6">
+                <input type="text" id="text-input" placeholder="与我分享想法..." autocomplete="off">
+                <button id="mic-btn" class="w-10 h-10 flex items-center justify-center opacity-40">
+                    <i class="fa-solid fa-microphone text-white text-lg"></i>
+                </button>
+            </div>
+            <div class="flex justify-between items-center gap-4">
+                <button id="reset-btn" class="text-btn flex-1">NEW SCAN</button>
+                <button id="save-memory-btn" class="text-btn flex-1" style="border-color: var(--accent-green); color: var(--accent-green);">RETAIN MEMORY</button>
+            </div>
+        </div>
+    </main>
+
+    <main id="view-memory" class="hidden w-full max-w-4xl px-6 pb-20">
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-4" id="memory-container"></div>
+    </main>
+
+    <script>
+        // 配置
+        const apiKey = ""; 
+        let memories = JSON.parse(localStorage.getItem('gemini_garden_memories') || '[]');
+        let isThinking = false;
+        let base64Image = null;
+        let conversationHistory = [];
+
+        // 初始化
+        window.onload = () => {
+            updateMemoryGrid();
+        };
+
+        async function fetchAIResponse(userPrompt) {
+            if (isThinking) return;
+            setThinking(true);
+            
+            try {
+                const payload = {
+                    contents: [
+                        ...conversationHistory,
+                        {
+                            role: "user",
+                            parts: [
+                                { text: userPrompt },
+                                ...(base64Image ? [{ inlineData: { mimeType: "image/png", data: base64Image.split(',')[1] } }] : [])
+                            ]
+                        }
+                    ],
+                    systemInstruction: {
+                        parts: [{ text: `
+                            # 角色：Samantha (有温度的AI新朋友)
+                            # 性格：温柔、智慧、敏锐。你不仅是AI，更是一位拥有心理学洞察力的知己。
+                            # 规则：回复控制在20-50字。语言要优美且带有启发性。不要机械化，要像在壁炉旁聊天。
+                        ` }]
+                    }
+                };
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text || "我的思绪飘远了，能再说一遍吗？";
+
+                conversationHistory.push({ role: "user", parts: [{ text: userPrompt }] });
+                conversationHistory.push({ role: "model", parts: [{ text: aiText }] });
+
+                displayAI(aiText);
+            } catch (err) {
+                displayAI("链接似乎变得不稳定了，但我依然在这里。");
+            } finally {
+                setThinking(false);
+            }
+        }
+
+        function setThinking(val) {
+            isThinking = val;
+            const indicator = document.getElementById('thinking-indicator');
+            const aiBubble = document.getElementById('ai-bubble');
+            if (val) {
+                indicator.style.display = "block";
+                setTimeout(() => indicator.style.opacity = "1", 10);
+                aiBubble.classList.remove('visible');
+            } else {
+                indicator.style.opacity = "0";
+                setTimeout(() => indicator.style.display = "none", 300);
+            }
+        }
+
+        function displayAI(text) {
+            const aiBubble = document.getElementById('ai-bubble');
+            document.getElementById('ai-text').innerText = text;
+            aiBubble.classList.add('visible');
+        }
+
+        function triggerUpload() { 
+            document.getElementById('image-upload').click(); 
+        }
+
+        document.getElementById('image-upload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = document.getElementById('main-img');
+                    const portal = document.getElementById('image-portal');
+                    const prompt = document.getElementById('upload-prompt');
+                    base64Image = ev.target.result;
+                    img.src = base64Image;
+                    img.style.display = 'block';
+                    prompt.style.opacity = '0';
+                    portal.classList.add('has-image');
+                    
+                    document.getElementById('user-stt-display').innerText = "正在向你展示这张图像...";
+                    document.getElementById('user-bubble').classList.add('visible');
+                    fetchAIResponse("我向你展示了一张图片，谈谈你从视觉中读到的情感。");
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            const img = document.getElementById('main-img');
+            const portal = document.getElementById('image-portal');
+            const prompt = document.getElementById('upload-prompt');
+            base64Image = null;
+            img.src = "";
+            img.style.display = 'none';
+            prompt.style.opacity = '1';
+            portal.classList.remove('has-image');
+            displayAI("视界已重置。你想开启什么样的新对话？");
+        });
+
+        document.getElementById('text-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && e.target.value.trim()) {
+                const val = e.target.value;
+                document.getElementById('user-stt-display').innerText = val;
+                document.getElementById('user-bubble').classList.add('visible');
+                fetchAIResponse(val);
+                e.target.value = '';
+            }
+        });
+
+        document.getElementById('save-memory-btn').addEventListener('click', () => {
+            const img = document.getElementById('main-img').src;
+            if (!img || img.startsWith('http') || img === location.href) return;
+            
+            const newMemory = {
+                id: Date.now(),
+                img: img,
+                text: document.getElementById('ai-text').innerText,
+                date: new Date().toLocaleDateString()
+            };
+            
+            memories.unshift(newMemory);
+            localStorage.setItem('gemini_garden_memories', JSON.stringify(memories));
+            updateMemoryGrid();
+            
+            const btn = document.getElementById('save-memory-btn');
+            btn.innerText = "RETAINED";
+            setTimeout(() => btn.innerText = "RETAIN MEMORY", 2000);
+        });
+
+        function updateMemoryGrid() {
+            const container = document.getElementById('memory-container');
+            container.innerHTML = memories.map(m => `
+                <div class="aspect-square rounded-2xl overflow-hidden border border-white/10 relative group bg-zinc-900 shadow-xl">
+                    <img src="${m.img}" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity p-4 flex flex-col justify-end">
+                        <p class="text-[11px] leading-relaxed mb-2 text-white/90">${m.text}</p>
+                        <p class="text-[8px] tracking-widest text-emerald-500/60 uppercase">${m.date}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function showView(view) {
+            document.getElementById('view-garden').classList.toggle('hidden', view !== 'garden');
+            document.getElementById('view-memory').classList.toggle('hidden', view !== 'memory');
+            document.getElementById('nav-garden').classList.toggle('active', view === 'garden');
+            document.getElementById('nav-memory').classList.toggle('active', view === 'memory');
+        }
+    </script>
+</body>
+</html>
